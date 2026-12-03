@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Alchemy — forge compound words in the cauldron</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #171019; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #stage {
+    width: 1280px; height: 720px; flex: 0 0 auto; transform-origin: center center;
+    background: #171019; color: #f7efe2;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    box-sizing: border-box; padding: 14px 20px 10px; position: relative;
+  }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  #hud { display: flex; gap: 12px; }
+  .hud-block {
+    flex: 1; background: #241627; border: 2px solid #4a2c50; border-radius: 10px;
+    padding: 6px 12px 8px; text-align: center;
+  }
+  .hud-label { display: block; font-size: 13px; letter-spacing: 2px; color: #c9a8c4; font-weight: 700; }
+  .hud-value { display: block; font-size: 32px; line-height: 1.1; font-weight: 800; color: #f7efe2; }
+  .hud-value.gold { color: #f2c94c; }
+  .hud-value .lit { color: #ff9f43; }
+  .hud-value .spent { color: #5c435f; }
+
+  #rules-bar {
+    margin: 10px 0; background: #241627; border: 2px solid #4a2c50; border-radius: 8px;
+    padding: 8px 14px; font-size: 19px; text-align: center; color: #f7efe2;
+  }
+  #rules-bar b { color: #f2c94c; }
+
+  #main { display: flex; gap: 14px; height: 508px; }
+  .panel { background: #241627; border: 2px solid #4a2c50; border-radius: 12px; padding: 12px; box-sizing: border-box; }
+  .panel h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: 2px; color: #c9a8c4; text-transform: uppercase; }
+
+  #cauldron-panel { width: 430px; display: flex; flex-direction: column; }
+  #cauldron {
+    margin: 2px auto 0; width: 210px; height: 150px; border-radius: 0 0 105px 105px;
+    background: radial-gradient(ellipse at 50% 0%, #6b3fa0 0%, #2e1a33 70%);
+    border: 4px solid #4a2c50; border-top: none; position: relative;
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px;
+    font-size: 44px;
+  }
+  #cauldron .bubble { position: absolute; border-radius: 50%; background: #9b6dd6; opacity: 0.7; }
+  #slots { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 12px 0 4px; }
+  .slot {
+    min-width: 130px; height: 52px; border: 2px dashed #4a2c50; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 800; color: #f7efe2; background: #171019; padding: 0 10px;
+  }
+  .slot.filled { border-style: solid; border-color: #ffb347; background: #3a2430; }
+  .slot .plus { font-size: 30px; color: #f2c94c; font-weight: 800; }
+  #forge-btn, #hint-btn, .big-btn {
+    font: inherit; font-weight: 800; cursor: pointer; border-radius: 10px; border: none;
+    color: #2b1a2e; background: #f2c94c; padding: 12px 18px; font-size: 24px;
+  }
+  #forge-btn { width: 100%; margin-top: 10px; }
+  #forge-btn:disabled { background: #5c435f; color: #c9a8c4; cursor: default; }
+  #forge-btn.ready { background: #ffb347; }
+  #feedback { margin-top: 12px; min-height: 86px; border-radius: 10px; padding: 10px 12px; box-sizing: border-box; }
+  #feedback.good { background: #1d3a24; border: 2px solid #7ee081; }
+  #feedback.bad { background: #3a1d1d; border: 2px solid #ff6b6b; }
+  #feedback.info { background: #171019; border: 2px solid #4a2c50; }
+  #feedback .fb-title { font-size: 24px; font-weight: 800; line-height: 1.15; }
+  #feedback.good .fb-title { color: #7ee081; }
+  #feedback.bad .fb-title { color: #ff6b6b; }
+  #feedback .fb-text { font-size: 17px; color: #f7efe2; margin-top: 4px; line-height: 1.3; }
+
+  #rack-panel { flex: 1; display: flex; flex-direction: column; }
+  #rack { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; align-content: start; }
+  .tile {
+    font: inherit; font-size: 27px; font-weight: 800; letter-spacing: 0.5px;
+    background: #f6ead2; color: #2b1a2e; border: 3px solid #d8c49a; border-radius: 10px;
+    padding: 16px 8px; cursor: pointer;
+  }
+  .tile:hover { border-color: #ffb347; }
+  .tile.picked { background: #ffb347; border-color: #f2c94c; transform: translateY(-2px); }
+  .tile.hinted { background: #b8ecc0; border-color: #7ee081; }
+  #hint-btn { background: #7ee081; margin-top: 12px; font-size: 20px; padding: 10px 18px; }
+
+  #collection-panel { width: 250px; display: flex; flex-direction: column; }
+  #collection { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+  #collection li { font-size: 19px; font-weight: 700; padding: 5px 2px; border-bottom: 1px solid #4a2c50; }
+  #collection li .pts { float: right; color: #f2c94c; }
+  #collection li .meaning { display: block; font-size: 14px; font-weight: 400; color: #c9a8c4; }
+  #collection-empty { font-size: 16px; color: #c9a8c4; }
+
+  #footer { margin-top: 10px; text-align: center; font-size: 16px; color: #c9a8c4; }
+  #footer b { color: #f7efe2; }
+
+  #overlay {
+    position: absolute; inset: 0; background: rgba(23, 16, 25, 0.92);
+    display: none; align-items: center; justify-content: center; z-index: 10;
+  }
+  #overlay.show { display: flex; }
+  #overlay-card {
+    width: 780px; max-height: 660px; overflow: hidden; background: #241627;
+    border: 3px solid #4a2c50; border-radius: 16px; padding: 28px 36px; text-align: center; box-sizing: border-box;
+  }
+  #overlay-card h1 { margin: 0 0 4px; font-size: 64px; color: #f2c94c; letter-spacing: 2px; }
+  #overlay-card h2 { margin: 0 0 10px; font-size: 40px; color: #f7efe2; }
+  #overlay-card .tagline { font-size: 22px; color: #f7efe2; margin: 0 0 16px; }
+  #overlay-card .tagline b { color: #ffb347; }
+  #overlay-card .rules { text-align: left; font-size: 20px; line-height: 1.55; margin: 0 auto 16px; width: 640px; }
+  #overlay-card .rules b { color: #f2c94c; }
+  #overlay-card .controls { font-size: 18px; color: #c9a8c4; margin: 0 0 18px; }
+  #overlay-card .controls b { color: #f7efe2; }
+  #overlay-card .big-score { font-size: 56px; font-weight: 800; color: #f2c94c; margin: 4px 0; }
+  #overlay-card .stats { font-size: 20px; line-height: 1.6; margin: 0 0 16px; }
+  #overlay-card .words { font-size: 19px; line-height: 1.6; color: #f7efe2; margin: 0 0 16px; }
+  #overlay-card .words b { color: #7ee081; }
+  .big-btn { font-size: 26px; padding: 14px 34px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="hud">
+    <div class="hud-block"><span class="hud-label">SCORE</span><span class="hud-value gold" id="hud-score">0</span></div>
+    <div class="hud-block"><span class="hud-label">ROUND</span><span class="hud-value" id="hud-round">1 / 3</span></div>
+    <div class="hud-block"><span class="hud-label">FORGES</span><span class="hud-value" id="hud-forges">0 / 5</span></div>
+    <div class="hud-block"><span class="hud-label">SPARKS</span><span class="hud-value" id="hud-sparks"></span></div>
+    <div class="hud-block"><span class="hud-label">COMBO</span><span class="hud-value" id="hud-combo">x1</span></div>
+  </div>
+  <div id="rules-bar">Pick <b>two word tiles</b> and <b>FORGE</b> them into a real compound word — <b>used tiles burn</b>, so every forge is a gamble.</div>
+  <div id="main">
+    <section class="panel" id="cauldron-panel">
+      <h2>The Cauldron</h2>
+      <div id="cauldron"><span class="bubble" style="left:30px;bottom:44px;width:14px;height:14px"></span><span class="bubble" style="left:90px;bottom:64px;width:10px;height:10px"></span><span class="bubble" style="left:150px;bottom:38px;width:18px;height:18px"></span><span aria-hidden="true">&#9874;</span></div>
+      <div id="slots">
+        <div class="slot" id="slot-0">?</div>
+        <div class="plus" aria-hidden="true">+</div>
+        <div class="slot" id="slot-1">?</div>
+      </div>
+      <button id="forge-btn" disabled>FORGE</button>
+      <div id="feedback" class="info"><div class="fb-title"></div><div class="fb-text"></div></div>
+    </section>
+    <section class="panel" id="rack-panel">
+      <h2>Word Tiles — click two, then forge</h2>
+      <div id="rack"></div>
+      <button id="hint-btn">HINT — show one forge</button>
+    </section>
+    <aside class="panel" id="collection-panel">
+      <h2>Forged Words</h2>
+      <ol id="collection"></ol>
+      <p id="collection-empty">Nothing forged yet.<br>Your words will hang here.</p>
+    </aside>
+  </div>
+  <div id="footer"><b>Click</b> tiles to pick them &nbsp;·&nbsp; <b>Enter</b> forge &nbsp;·&nbsp; <b>H</b> hint &nbsp;·&nbsp; 3 rounds, 5 forges a round, 3 sparks a round</div>
+  <div id="overlay"><div id="overlay-card"></div></div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
